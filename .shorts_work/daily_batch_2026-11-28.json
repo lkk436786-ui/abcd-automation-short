@@ -77,6 +77,16 @@
       "status": "uploaded",
       "youtube_video_id": "UtNCXoZ2XI8",
       "file": "/home/runner/work/abcd-automation-short/abcd-automation-short/shorts_outputs/2026-11-28/short-02.mp4"
+    },
+    "count|watermelon,strawberry,apple,grapes|style-0": {
+      "status": "uploaded",
+      "youtube_video_id": "kbnVc98J7Qs",
+      "file": "/home/runner/work/abcd-automation-short/abcd-automation-short/shorts_outputs/2026-11-28/short-03.mp4"
+    },
+    "vehicles|train,scooter,bus,car|style-1": {
+      "status": "uploaded",
+      "youtube_video_id": "suSAei63gF8",
+      "file": "/home/runner/work/abcd-automation-short/abcd-automation-short/shorts_outputs/2026-11-28/short-04.mp4"
     }
   }
 }
