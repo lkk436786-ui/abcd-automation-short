@@ -86,6 +86,20 @@ def build_filter(d: Delivery, rubberband: bool | None = None) -> str:
     return ",".join(chain)
 
 
+_TRIM = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05"
+_DURATIONS: dict[str, float] = {}
+
+
+def trimmed_duration(source: Path) -> float:
+    """Length in seconds of a clip once leading and trailing silence is removed (cached). Delivery adds <= ~0.2 s."""
+    key = str(source)
+    if key not in _DURATIONS:
+        cmd = ["ffmpeg", "-v", "error", "-i", key, "-af", f"aformat=channel_layouts=mono,aresample={SR},{_TRIM},areverse,{_TRIM},areverse", "-f", "f32le", "-"]
+        out = subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
+        _DURATIONS[key] = len(out) / 4 / SR
+    return _DURATIONS[key]
+
+
 def render_clip(source: Path, target: Path, delivery: Delivery) -> None:
     """Write ``source`` with the sampled delivery to a 48 kHz stereo WAV."""
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(source), "-af", build_filter(delivery), "-ar", str(SR), str(target)]

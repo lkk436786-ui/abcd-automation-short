@@ -12,3 +12,6 @@
 - S4: png_inflate first used Delaunay triangulation of the outline; it left jagged rims and holes in thin parts, so it now lifts a pixel grid and cuts the silhouette in the shader with the picture's own alpha.
 - S4: 3D letters are the same inflate pipeline applied to a rendered font bitmap (fonts/ if present, else DejaVu on the runner, Arial locally). Please add an OFL font to `fonts/` if you want one specific look.
 - S4: `make_context` tries the default backend, then EGL, for the Linux runner. EGL path is untested here.
+- S5: until you record the carrier phrases, the participation beat is carried by on-screen text, a 3-2-1 countdown and ticking sounds; spoken prompts appear automatically as phrases are recorded.
+- S5: transition styles implemented: bounce_out, iris, wipe_h, wipe_diag, wipe_circle, confetti. "Zoom through object" and "page curl" from the brief are not built.
+- S5: a scene's actors are cut off at the scene break so nothing lingers into the next scene (tested).
