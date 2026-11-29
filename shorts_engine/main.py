@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import argparse
 from datetime import date
@@ -29,12 +29,18 @@ def main() -> int:
     parser.add_argument("--count", type=int, default=5)
     parser.add_argument("--date", type=lambda value: date.fromisoformat(value), default=None)
     parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--engine", choices=["v4", "legacy"], default="v4", help="v4 = unique-per-Short engine (in progress); legacy = old template renderer")
     parser.add_argument("--privacy-status", choices=["private", "unlisted", "public"], default="public")
     parser.add_argument("--upload", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--keep-temporary-files", action="store_true")
     parser.add_argument("--max-upload", type=int, default=None, help="Max shorts to upload this run (slot-based scheduling)")
     args = parser.parse_args()
+    if args.engine == "v4":
+        # v4 is built milestone by milestone. Until it passes its QA gates we must not
+        # fall back to the legacy template: publishing it is the repetition being removed.
+        print("engine v4 is not built yet (milestone S1+); nothing rendered or uploaded. Use --engine legacy for the old renderer.", file=sys.stderr)
+        return 2
     root = args.project_root.resolve()
     history_dir = root / ".shorts_work"
     plan_history = history_dir / "plan_history.json"
