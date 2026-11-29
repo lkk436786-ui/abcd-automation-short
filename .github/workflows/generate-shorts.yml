@@ -1,19 +1,16 @@
-﻿name: Generate and upload daily Shorts
+name: Generate and upload daily Shorts
 
 on:
-  push:
-    paths-ignore:
-      - ".shorts_work/**"
-  schedule:
-    - cron: "17 0,2,4,6,8,10,12,14,16,18,20,22 * * *"
+  # Automatic uploads are disabled (no push / schedule triggers).
+  # Only a manual "Run workflow" click will start this job.
   workflow_dispatch:
     inputs:
       privacy_status:
         description: YouTube visibility for this run
         required: true
-        default: public
+        default: private
         type: choice
-        options: [public, unlisted, private]
+        options: [private, unlisted, public]
 
 permissions:
   contents: write
