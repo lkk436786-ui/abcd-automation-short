@@ -1,20 +1,18 @@
-from shorts_engine.youtube import BILINGUAL_DESCRIPTION, SHORT_HASHTAGS, _shorts_description, _video_metadata
+from shorts_engine.youtube import _video_metadata
 
 
-def test_description_contains_multiple_short_hashtags():
-    description = _shorts_description("Learn animal names with us!")
+def test_metadata_is_sent_exactly_as_planned():
+    metadata = _video_metadata("A title", "A description #Shorts", "public", ["apple", "Shorts"])
 
-    assert description.startswith("Learn animal names with us!")
-    assert description.count("#") >= 6
-    assert "#Shorts" in description
-    assert "#KidsLearning" in description
-    assert BILINGUAL_DESCRIPTION in description
-
-
-def test_metadata_marks_short_content_with_tags():
-    metadata = _video_metadata("A title", "A description", "public")
-
-    assert metadata["snippet"]["description"].endswith(SHORT_HASHTAGS)
-    assert "Shorts" in metadata["snippet"]["tags"]
-    assert "Hindi learning" in metadata["snippet"]["tags"]
+    assert metadata["snippet"]["title"] == "A title"
+    assert metadata["snippet"]["description"] == "A description #Shorts"
+    assert metadata["snippet"]["tags"] == ["apple", "Shorts"]
     assert metadata["status"]["selfDeclaredMadeForKids"] is True
+
+
+def test_no_channel_wide_text_is_appended():
+    first = _video_metadata("t", "one", "public", ["a"])["snippet"]
+    second = _video_metadata("t", "two", "public", ["b"])["snippet"]
+
+    assert first["description"] != second["description"]
+    assert first["tags"] != second["tags"]

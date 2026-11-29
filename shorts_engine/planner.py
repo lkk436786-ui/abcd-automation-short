@@ -1,13 +1,16 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date
+import colorsys
 import hashlib
 import random
-from typing import Iterable
+from typing import Any
 
 from .catalog import Asset
-from .history import known_signatures
+from .gate import violations
+from .history import read_json
+from .meta import MetaContext, generate_metadata
 
 
 THEME_POOLS = {
@@ -15,28 +18,10 @@ THEME_POOLS = {
     "fruits": {"apple", "banana", "grapes", "lemon", "mango", "orange", "pineapple", "strawberry", "tomato", "watermelon"},
     "animals": {"cat", "dog", "dolphin", "elephant", "frog", "giraffe", "goat", "horse", "kangaroo", "koala", "lion", "monkey", "rabbit", "tiger", "turtle", "whale", "zebra"},
 }
-
-# Hindi letter-word mapping for SEO — matches reference channel style
-_HINDI = {
-    'a': 'अ से अनार', 'b': 'ब से बस', 'c': 'क से केला',
-    'd': 'ड से डमरू', 'e': 'ए से एक', 'f': 'फ से फूल',
-    'g': 'ग से गाय', 'h': 'ह से हाथी', 'i': 'इ से इमली',
-    'j': 'ज से जहाज', 'k': 'क से कमल', 'l': 'ल से लड्डू',
-    'm': 'म से मछली', 'n': 'न से नाव', 'o': 'ओ से ओखली',
-    'p': 'प से पंखा', 'q': 'क्यू से क्यूब', 'r': 'र से राजा',
-    's': 'स से सेब', 't': 'त से तोता', 'u': 'उ से उल्लू',
-    'v': 'व से वायुयान', 'w': 'व से वर्षा', 'x': 'एक्स से एक्स-रे',
-    'y': 'य से यात्री', 'z': 'ज़ से ज़ेबरा',
-}
-
-_DESC_TAGS = "#abcd #phonicssong #shorts #short #kidslearning #alphabetsong #abcsong #preschool #toddlers #kidseducation #phonic #alphabet #abcdforkids"
-
-# Fixed title and description — same for every video, matching reference channel exactly
-FIXED_TITLE = "A for apple | अ से अनार | abcd | phonics song | a for apple b for ball c for cat #shorts #short"
-FIXED_DESCRIPTION = (
-    "A for apple | B for ball | C for cat | D for dog\n\n"
-    f"{_DESC_TAGS}"
-)
+THEMES = ["quiz", "abc", "count", "vehicles", "animals", "colors"]
+DEFAULT_BATCH = 3
+MIN_SCENES, MAX_SCENES = 3, 5
+HISTORY_TITLES = 500
 
 
 @dataclass
@@ -47,11 +32,37 @@ class ShortPlan:
     description: str
     assets: list[Asset]
     style_index: int
+    tags: list[str] = field(default_factory=list)
+    variant: dict[str, Any] = field(default_factory=dict)
+    title_pattern: str = ""
 
     def manifest(self) -> dict:
         data = asdict(self)
         data["assets"] = [asset.name for asset in self.assets]
         return data
+
+    def to_row(self) -> dict:
+        return {
+            "signature": self.signature, "theme": self.theme, "title": self.title, "description": self.description,
+            "style_index": self.style_index, "asset_keys": [a.key for a in self.assets], "tags": self.tags,
+            "variant": self.variant, "title_pattern": self.title_pattern,
+        }
+
+    @classmethod
+    def from_row(cls, row: dict, asset_by_key: dict[str, Asset]) -> "ShortPlan":
+        assets = [asset_by_key[key] for key in row["asset_keys"]]
+        plan = cls(row["signature"], row["theme"], row.get("title", ""), row.get("description", ""), assets, int(row["style_index"]),
+                   list(row.get("tags", [])), dict(row.get("variant", {})), row.get("title_pattern", ""))
+        if not plan.tags or not plan.title:
+            # Batch saved before per-Short metadata existed: never reuse the old fixed text.
+            seed = int(hashlib.sha256(plan.signature.encode()).hexdigest()[:12], 16)
+            meta = generate_metadata(_context(plan.theme, assets), random.Random(seed))
+            plan.title, plan.description, plan.tags, plan.title_pattern = meta.title, meta.description, meta.tags, meta.pattern
+        return plan
+
+
+def _context(theme: str, assets: list[Asset]) -> MetaContext:
+    return MetaContext(theme, [a.name for a in assets], [a.letter for a in assets])
 
 
 def _pool(assets: list[Asset], names: set[str] | None = None) -> list[Asset]:
@@ -61,47 +72,87 @@ def _pool(assets: list[Asset], names: set[str] | None = None) -> list[Asset]:
     return selected or list(assets)
 
 
-def _signature(theme: str, assets: Iterable[Asset], style: int) -> str:
-    return f"{theme}|{','.join(asset.key for asset in assets)}|style-{style}"
+def _accent(rng: random.Random) -> tuple[str, int]:
+    hue = rng.random()
+    r, g, b = colorsys.hsv_to_rgb(hue, rng.uniform(0.55, 0.9), rng.uniform(0.75, 0.95))
+    return f"{round(r * 255):02X}{round(g * 255):02X}{round(b * 255):02X}", int(hue * 6)
 
 
-def plan_batch(assets: list[Asset], history_path, count: int = 5, on_date: date | None = None, seed: int | None = None) -> list[ShortPlan]:
+def _variant(rng: random.Random, scenes: int, backgrounds: list[str], music: list[str], avoid_music: set[str]) -> dict[str, Any]:
+    scene_rows = []
+    families = []
+    for _ in range(scenes):
+        color, family = _accent(rng)
+        families.append(family)
+        scene_rows.append({
+            "accent": color, "anim": rng.randrange(4), "amp": round(rng.uniform(0.7, 1.4), 2), "period": round(rng.uniform(0.8, 1.3), 2),
+            "hold": round(rng.uniform(0.0, 1.8), 2), "font": rng.randrange(720, 960, 20), "letter_y": rng.randrange(60, 170, 10),
+        })
+    free_music = [m for m in music if m not in avoid_music] or music
+    return {
+        "bgs": rng.sample(backgrounds, min(scenes, len(backgrounds))) if backgrounds else [],
+        "music": rng.choice(free_music) if free_music else "",
+        "echo": [rng.randrange(40, 82, 2), round(rng.uniform(0.30, 0.46), 2), round(rng.uniform(1.2, 1.32), 2)],
+        "music_vol": round(rng.uniform(0.16, 0.26), 2),
+        "scenes": scene_rows,
+        "palette_family": families[0],
+    }
+
+
+def _choose_assets(theme: str, assets: list[Asset], rng: random.Random, scenes: int) -> list[Asset]:
+    if theme == "abc":
+        letters = sorted({a.letter for a in assets if a.letter})
+        picked = rng.sample(letters, min(scenes, len(letters)))
+        return [rng.choice([a for a in assets if a.letter == letter]) for letter in picked]
+    names = {"count": THEME_POOLS["fruits"], "vehicles": THEME_POOLS["vehicles"], "animals": THEME_POOLS["animals"]}.get(theme)
+    pool = _pool(assets, names)
+    return rng.sample(pool, min(scenes, len(pool)))
+
+
+def _history(path) -> tuple[set[str], list[str], set[tuple[str, ...]]]:
+    rows = read_json(path, {"shorts": []}).get("shorts", [])
+    titles = [str(r["title"]) for r in rows if r.get("title")][-HISTORY_TITLES:]
+    sets = set()
+    for row in rows:
+        parts = str(row.get("signature", "")).split("|")
+        if len(parts) > 1:
+            sets.add(tuple(parts[1].split(",")))
+    return {str(r.get("signature")) for r in rows}, titles, sets
+
+
+def plan_batch(assets: list[Asset], history_path, count: int = DEFAULT_BATCH, on_date: date | None = None, seed: int | None = None,
+               backgrounds: list[str] | None = None, music: list[str] | None = None) -> list[ShortPlan]:
     if not assets:
         raise RuntimeError("No usable PNG assets were found in assets/real_png")
-    known = known_signatures(history_path)
+    known, titles, asset_sets = _history(history_path)
+    used_titles = set(titles)
     day = on_date or date.today()
     seed_value = seed if seed is not None else int(hashlib.sha256(day.isoformat().encode()).hexdigest()[:12], 16)
     rng = random.Random(seed_value)
     result: list[ShortPlan] = []
-    themes = ["quiz", "abc", "count", "vehicles", "animals", "colors"]
     for index in range(count):
         made = None
-        for attempt in range(200):
-            theme = themes[(index + attempt) % len(themes)]
-            style = (seed_value + index + attempt) % 4
-            if theme == "abc":
-                start = (index * 4 + attempt + seed_value) % 23
-                chosen = []
-                for offset in range(4):
-                    letter = chr(ord("a") + start + offset)
-                    candidates = [asset for asset in assets if asset.letter == letter]
-                    chosen.append(rng.choice(candidates or assets))
-            elif theme == "count":
-                chosen = rng.sample(_pool(assets, THEME_POOLS["fruits"]), min(4, len(_pool(assets, THEME_POOLS["fruits"]))))
-            elif theme == "vehicles":
-                chosen = rng.sample(_pool(assets, THEME_POOLS["vehicles"]), min(4, len(_pool(assets, THEME_POOLS["vehicles"]))))
-            elif theme == "animals":
-                chosen = rng.sample(_pool(assets, THEME_POOLS["animals"]), min(4, len(_pool(assets, THEME_POOLS["animals"]))))
-            else:
-                chosen = rng.sample(assets, min(4, len(assets)))
-            title = FIXED_TITLE
-            desc = FIXED_DESCRIPTION
-            signature = _signature(theme, chosen, style)
-            if signature in known or any(plan.signature == signature for plan in result):
+        for _ in range(400):
+            unused = [t for t in THEMES if all(p.theme != t for p in result)]
+            theme = rng.choice(unused or THEMES)
+            scenes = rng.randint(MIN_SCENES, MAX_SCENES)
+            chosen = _choose_assets(theme, assets, rng, scenes)
+            keys = tuple(a.key for a in chosen)
+            if len(chosen) < MIN_SCENES or keys in asset_sets or any(keys == tuple(a.key for a in p.assets) for p in result):
                 continue
-            made = ShortPlan(signature, theme, title[:100], desc, chosen, style)
+            variant = _variant(rng, len(chosen), backgrounds or [], music or [], {p.variant.get("music", "") for p in result})
+            try:
+                meta = generate_metadata(_context(theme, chosen), rng, used_titles | {p.title for p in result}, {p.title_pattern for p in result})
+            except ValueError:
+                continue
+            digest = hashlib.sha1(repr((variant, meta.title)).encode()).hexdigest()[:10]
+            signature = f"{theme}|{','.join(keys)}|v-{digest}"
+            candidate = ShortPlan(signature, theme, meta.title, meta.description, chosen, rng.randrange(4), meta.tags, variant, meta.pattern)
+            if signature in known or violations(candidate, result, count):
+                continue
+            made = candidate
             break
         if made is None:
-            raise RuntimeError("Could not find a non-repeating Shorts plan after 200 attempts")
+            raise RuntimeError("Could not find a non-repeating, diverse Shorts plan after 400 attempts")
         result.append(made)
     return result

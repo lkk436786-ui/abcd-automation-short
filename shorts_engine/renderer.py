@@ -7,6 +7,7 @@ import subprocess
 
 from .catalog import Asset
 from .planner import ShortPlan
+from .thumbnail import make_thumbnail
 
 
 def _run(args: list[str]) -> None:
@@ -38,65 +39,73 @@ def _choose_file(folder: Path, index: int, suffixes: set[str]) -> Path | None:
     return files[index % len(files)] if files else None
 
 
-def _music_candidates(music_dir: Path, letter_index: int) -> list[Path]:
+def _music_candidates(music_dir: Path, letter_index: int, preferred: str = "") -> list[Path]:
     suffixes = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
     files = sorted(p for p in music_dir.iterdir() if p.is_file() and p.suffix.lower() in suffixes) if music_dir.exists() else []
     if not files:
         return []
     n = len(files)
-    return [files[(letter_index + offset) % n] for offset in range(n)]
+    ordered = [files[(letter_index + offset) % n] for offset in range(n)]
+    first = [p for p in ordered if p.name == preferred]
+    return first + [p for p in ordered if p.name != preferred]
 
 
 _ACCENT_COLORS = ["FFD700", "FF6B35", "7BC67E", "4FC3F7", "FF8A80", "CE93D8"]
 
-
 _ECHO_PARAMS = [
-    (60, 0.40, 1.25),  # style 0 — standard echo
-    (45, 0.32, 1.28),  # style 1 — tight short echo, louder
-    (75, 0.45, 1.22),  # style 2 — longer reverb feel
-    (55, 0.36, 1.30),  # style 3 — punchy mid echo
+    (60, 0.40, 1.25),
+    (45, 0.32, 1.28),
+    (75, 0.45, 1.22),
+    (55, 0.36, 1.30),
 ]
 
 
-def _scene(project_root: Path, asset: Asset, title: str, subtitle: str, output: Path, scene_index: int, style_index: int) -> None:
+def _motion(anim: int, amp: float, period: float) -> tuple[str, str]:
+    """Picture motion expressions; amp/period scale the original four wobbles."""
+    a, p = amp, period
+    if anim == 0:
+        return f"80+{12 * a:.1f}*sin(2*PI*t/{1.2 * p:.2f})", f"720+{14 * a:.1f}*cos(2*PI*t/{1.5 * p:.2f})"
+    if anim == 1:
+        return f"80+{40 * a:.1f}*sin(2*PI*t/{1.0 * p:.2f})", f"720+{6 * a:.1f}*cos(2*PI*t/{2.0 * p:.2f})"
+    if anim == 2:
+        return f"80+{22 * a:.1f}*sin(2*PI*t/{1.4 * p:.2f})", f"720+{22 * a:.1f}*sin(2*PI*t/{2.8 * p:.2f})"
+    return f"80+{8 * a:.1f}*sin(2*PI*t/{1.5 * p:.2f})", f"720+{20 * a:.1f}*abs(sin(PI*t/{0.55 * p:.2f}))"
+
+
+def _scene(project_root: Path, asset: Asset, plan: ShortPlan, scene_index: int, output: Path) -> None:
     background_dir = project_root / "assets" / "backrounds"
     music_dir = project_root / "assets" / "back_musics"
+    variant = plan.variant
+    scene_cfg = variant.get("scenes", [])
+    cfg = scene_cfg[scene_index] if scene_index < len(scene_cfg) else {}
     letter_index = ord(asset.letter.lower()) - ord('a') if asset.letter else 0
-    # Unique background per letter+style+scene — avoids reused-content detection
-    bg_index = letter_index * 7 + style_index * 13 + scene_index * 3
-    background = _choose_file(background_dir, bg_index, {".png", ".jpg", ".jpeg", ".webp"})
-    music_list = _music_candidates(music_dir, letter_index)
+    bgs = variant.get("bgs", [])
+    background = background_dir / bgs[scene_index] if scene_index < len(bgs) and (background_dir / bgs[scene_index]).exists() else None
+    if background is None:
+        background = _choose_file(background_dir, letter_index * 7 + plan.style_index * 13 + scene_index * 3, {".png", ".jpg", ".jpeg", ".webp"})
+    music_list = _music_candidates(music_dir, letter_index, variant.get("music", ""))
     if background is None or not music_list or asset.teacher_voice is None:
         raise RuntimeError(f"Missing background/music/teacher voice for {asset.name}")
     student = asset.student_voice or asset.teacher_voice
     teacher_duration = _duration(asset.teacher_voice, 1.8)
     student_duration = _duration(student, 1.4)
     student_start = teacher_duration + 0.30
-    length = min(8.0, max(4.8, student_start + student_duration + 0.25))
+    length = min(8.0, max(4.8, student_start + student_duration + 0.25)) + float(cfg.get("hold", 0.0))
     font = _font()
-    # Accent color varies by both letter and style — same letter looks different across videos
-    accent = _ACCENT_COLORS[(letter_index + style_index * 2) % len(_ACCENT_COLORS)]
-    echo_delay, echo_decay, voice_vol = _ECHO_PARAMS[style_index % len(_ECHO_PARAMS)]
+    accent = cfg.get("accent") or _ACCENT_COLORS[(letter_index + plan.style_index * 2) % len(_ACCENT_COLORS)]
+    echo_delay, echo_decay, voice_vol = variant.get("echo") or _ECHO_PARAMS[plan.style_index % len(_ECHO_PARAMS)]
+    music_vol = variant.get("music_vol", 0.22)
+    ox, oy = _motion(int(cfg.get("anim", plan.style_index % 4)), float(cfg.get("amp", 1.0)), float(cfg.get("period", 1.0)))
+    font_size, letter_y = int(cfg.get("font", 900)), int(cfg.get("letter_y", 100))
     letter_text = _quote(asset.letter.upper())
-    # 4 distinct PNG animations cycling per style_index
-    anim = style_index % 4
-    if anim == 0:
-        ox, oy = "80+12*sin(2*PI*t/1.2)", "720+14*cos(2*PI*t/1.5)"
-    elif anim == 1:
-        ox, oy = "80+40*sin(2*PI*t/1.0)", "720+6*cos(2*PI*t/2.0)"
-    elif anim == 2:
-        ox, oy = "80+22*sin(2*PI*t/1.4)", "720+22*sin(2*PI*t/2.8)"
-    else:
-        ox, oy = "80+8*sin(2*PI*t/1.5)", "720+20*abs(sin(PI*t/0.55))"
     vf = (
         "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[bg];"
         "[1:v]format=rgba,scale=980:980:force_original_aspect_ratio=decrease[fg];"
         f"[bg][fg]overlay=x={ox}:y={oy}[base];"
-        # Letter moved down to y=100 — not clipped at very top edge
-        f"[base]drawtext=fontfile='{font}':text='{letter_text}':fontcolor=0x{accent}:fontsize=900:x=(w-text_w)/2:y=100:borderw=22:bordercolor=white[v];"
+        f"[base]drawtext=fontfile='{font}':text='{letter_text}':fontcolor=0x{accent}:fontsize={font_size}:x=(w-text_w)/2:y={letter_y}:borderw=22:bordercolor=white[v];"
         f"[2:a]aresample=48000,atrim=duration={teacher_duration:.3f},asetpts=PTS-STARTPTS,aecho=0.8:0.9:{echo_delay}:{echo_decay:.2f},volume={voice_vol:.2f},afade=t=out:st={max(0.0, teacher_duration-0.20):.3f}:d=0.20[teacher];"
         f"[3:a]aresample=48000,atrim=duration={student_duration:.3f},asetpts=PTS-STARTPTS,aecho=0.8:0.9:{echo_delay}:{echo_decay:.2f},volume={voice_vol:.2f},adelay={round(student_start * 1000)}:all=1[student];"
-        f"[4:a]aresample=48000,volume=0.22,atrim=duration={length:.3f},asetpts=PTS-STARTPTS[music];"
+        f"[4:a]aresample=48000,volume={music_vol},atrim=duration={length:.3f},asetpts=PTS-STARTPTS[music];"
         f"[teacher][student]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,volume=1.0,apad,atrim=duration={length:.3f}[voicebus];"
         f"[music]apad,atrim=duration={length:.3f}[musicpad];"
         "[voicebus][musicpad]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]"
@@ -113,7 +122,7 @@ def _scene(project_root: Path, asset: Asset, title: str, subtitle: str, output: 
             _run(cmd)
             return
         except RuntimeError as err:
-            # Corrupt/invalid music file — try next candidate
+            # Corrupt/invalid music file: try the next candidate.
             if "Invalid data" in str(err) or "Error opening input" in str(err) or "MPEG audio" in str(err):
                 last_err = err
                 continue
@@ -121,93 +130,18 @@ def _scene(project_root: Path, asset: Asset, title: str, subtitle: str, output: 
     raise last_err
 
 
-def render_thumbnail(project_root: Path, plan: ShortPlan, output_dir: Path) -> Path:
-    asset = plan.assets[0]
-    background_dir = project_root / "assets" / "backrounds"
-    letter_index = ord(asset.letter.lower()) - ord('a') if asset.letter else 0
-    # Same bg formula as _scene so thumbnail background matches first scene
-    bg_index = letter_index * 7 + plan.style_index * 13
-    background = _choose_file(background_dir, bg_index, {".png", ".jpg", ".jpeg", ".webp"})
-    if background is None or not asset.image.exists():
-        raise RuntimeError(f"Missing background or image for thumbnail: {asset.name}")
-    thumb = output_dir / "thumbnail.jpg"
-    # PNG fills most of the frame — centered, large — NO letter text (just the image like reference channel)
-    vf = (
-        "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[bg];"
-        "[1:v]format=rgba,scale=1060:1060:force_original_aspect_ratio=decrease[fg];"
-        "[bg][fg]overlay=x=10:y=430[v]"
-    )
-    _run([
-        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-loop", "1", "-framerate", "1", "-i", str(background),
-        "-loop", "1", "-i", str(asset.image),
-        "-filter_complex", vf,
-        "-map", "[v]", "-vframes", "1", "-s", "1080x1920",
-        "-qscale:v", "1", str(thumb),
-    ])
-    return thumb
-
-
-def _append_fixed_thumbnail(project_root: Path, main_video: Path, output: Path) -> None:
-    """Appends 1 second of the fixed brand thumbnail to the end of the video.
-    This lets YouTube auto-generate it as a selectable thumbnail option."""
-    thumb_img = project_root / "assets" / "short_thumbnail.png"
-    if not thumb_img.exists():
-        shutil.copy2(str(main_video), str(output))
-        return
-    workdir = output.parent
-    thumb_clip = workdir / "_thumb_clip.mp4"
-    _run([
-        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-loop", "1", "-i", str(thumb_img),
-        "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
-        "-t", "1",
-        "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,format=yuv420p",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
-        "-c:a", "aac", "-b:a", "128k", "-shortest",
-        str(thumb_clip),
-    ])
-    concat_txt = workdir / "_final_concat.txt"
-    concat_txt.write_text(f"file '{main_video.as_posix()}'\nfile '{thumb_clip.as_posix()}'\n", encoding="utf-8")
-    _run([
-        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-f", "concat", "-safe", "0", "-i", str(concat_txt),
-        "-c", "copy", "-movflags", "+faststart", str(output),
-    ])
-    thumb_clip.unlink(missing_ok=True)
-    concat_txt.unlink(missing_ok=True)
-
-
 def render_plan(project_root: Path, plan: ShortPlan, output: Path, keep_temporary: bool = False) -> dict:
     workdir = output.parent / f".{output.stem}_scenes"
     workdir.mkdir(parents=True, exist_ok=True)
     scenes: list[Path] = []
     for index, asset in enumerate(plan.assets):
-        if plan.theme == "abc":
-            subtitle, title = f"{asset.letter.upper()} for {asset.name}", "LEARN ABC"
-        elif plan.theme == "count":
-            subtitle, title = f"{index + 1} {asset.name}", "COUNT WITH ME!"
-        elif plan.theme == "vehicles":
-            subtitle, title = f"VROOM! {asset.name}", "VEHICLE SONG"
-        elif plan.theme == "animals":
-            subtitle, title = f"THIS IS A {asset.name.upper()}!", "GUESS THE ANIMAL"
-        elif plan.theme == "colors":
-            subtitle, title = f"COLOR THE {asset.name.upper()}", "LEARN COLORS"
-        else:
-            subtitle, title = f"SAY {asset.name.upper()}!", "GUESS IT!"
         scene = workdir / f"scene-{index:02d}.mp4"
-        _scene(project_root, asset, title, subtitle, scene, index, plan.style_index)
+        _scene(project_root, asset, plan, index, scene)
         scenes.append(scene)
     concat = workdir / "concat.txt"
     concat.write_text("".join(f"file '{scene.as_posix()}'\n" for scene in scenes), encoding="utf-8")
-    # Render all scenes joined to a temp file, then append the fixed thumbnail frame
-    main_tmp = output.with_suffix(".main.mp4")
-    _run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat), "-c", "copy", "-movflags", "+faststart", str(main_tmp)])
-    _append_fixed_thumbnail(project_root, main_tmp, output)
-    main_tmp.unlink(missing_ok=True)
-    # Use the fixed brand thumbnail for YouTube thumbnail upload — same image appended as last second
-    fixed_thumb = project_root / "assets" / "short_thumbnail.png"
-    thumbnail = fixed_thumb if fixed_thumb.exists() else render_thumbnail(project_root, plan, output.parent)
+    _run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat), "-c", "copy", "-movflags", "+faststart", str(output)])
+    thumbnail = make_thumbnail(output, output.with_suffix(".jpg"), workdir)
     manifest = {"signature": plan.signature, "title": plan.title, "theme": plan.theme, "output": str(output), "thumbnail": str(thumbnail), "assets": [asset.name for asset in plan.assets]}
     output.with_suffix(".json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     if not keep_temporary:

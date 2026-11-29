@@ -1,38 +1,43 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+import hashlib
+import random
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .history import read_json
+from .planner import DEFAULT_BATCH
 
 
-# Daily upload schedule (IST hours, cumulative quota):
-#   Morning   05-10 → up to 2 uploads  (total 0→2)
-#   Best time 12-17 → up to 1 upload   (total 2→3)
-#   Night     19-23 → up to 2 uploads  (total 3→5)
-_SLOTS = [
-    (range(5, 11),  2),   # morning
-    (range(12, 18), 3),   # best time (noon-6 PM)
-    (range(19, 24), 5),   # night
-]
+# Upload windows (IST hours). Times inside them are drawn per day, so no two days
+# (and no two Shorts) share a timestamp pattern.
+_WINDOWS = [(5, 11, "morning"), (12, 18, "best"), (19, 24, "night")]
+MIN_GAP_MINUTES = 120
+
+
+def daily_times(day: date, count: int) -> list[int]:
+    """Deterministic, jittered upload minutes-after-midnight (IST) for one day, at least 2 h apart."""
+    rng = random.Random(int(hashlib.sha256(f"upload-times-{day.isoformat()}".encode()).hexdigest()[:12], 16))
+    spans = [(lo * 60, hi * 60 - 30) for lo, hi, _ in _WINDOWS]
+    for _ in range(500):
+        picks = sorted(rng.randint(*rng.choice(spans)) for _ in range(count))
+        if all(b - a >= MIN_GAP_MINUTES for a, b in zip(picks, picks[1:])):
+            return picks
+    return sorted(rng.sample(range(5 * 60, 23 * 60), count))
 
 
 def _slot_name(ist_hour: int) -> str:
-    if ist_hour in range(5, 11):
-        return "morning"
-    if ist_hour in range(12, 18):
-        return "best"
-    if ist_hour in range(19, 24):
-        return "night"
+    for lo, hi, name in _WINDOWS:
+        if lo <= ist_hour < hi:
+            return name
     return "off"
 
 
-def _slot_cumulative_quota(ist_hour: int) -> int:
-    for hours, quota in _SLOTS:
-        if ist_hour in hours:
-            return quota
-    return 0
+def _slot_cumulative_quota(now: datetime, batch_size: int = DEFAULT_BATCH) -> int:
+    """How many of today's jittered upload times have already passed."""
+    minute = now.hour * 60 + now.minute
+    return sum(1 for t in daily_times(now.date(), batch_size) if t <= minute)
 
 
 def _uploaded_count(history: dict, day: str) -> int:
@@ -59,7 +64,7 @@ def _pending_batch_days(root: Path, today: date) -> list[str]:
         except ValueError:
             continue
         total_uploaded = sum(1 for status in data.get("status", {}).values() if status.get("status") == "uploaded")
-        planned = len(data.get("plans", [])) or 5
+        planned = len(data.get("plans", [])) or DEFAULT_BATCH
         if today - timedelta(days=2) <= day < today and total_uploaded < planned:
             pending.append(value)
     return pending
@@ -78,7 +83,7 @@ def main() -> int:
     )
 
     slot = _slot_name(ist_hour)
-    cumulative_quota = _slot_cumulative_quota(ist_hour)
+    cumulative_quota = _slot_cumulative_quota(now)
 
     pending = _pending_batch_days(Path("."), today)
 

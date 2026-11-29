@@ -78,7 +78,7 @@ jobs:
           if [ -z "$PRIVACY" ]; then PRIVACY=public; fi
           python -m shorts_engine.main \
             --project-root . \
-            --count 5 \
+            --count 3 \
             --date "${{ steps.gate.outputs.run_date }}" \
             --privacy-status "$PRIVACY" \
             --max-upload "${{ steps.gate.outputs.max_upload }}" \

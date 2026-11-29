@@ -8,12 +8,16 @@ import sys
 
 from .catalog import scan_assets
 from .history import read_json, record, write_json
-from .planner import FIXED_DESCRIPTION, FIXED_TITLE, ShortPlan, plan_batch
+from .planner import DEFAULT_BATCH, ShortPlan, plan_batch
 from .renderer import render_plan
 
 
 def _serialize(plans: list[ShortPlan]) -> list[dict]:
-    return [{"signature": plan.signature, "theme": plan.theme, "title": plan.title, "description": plan.description, "style_index": plan.style_index, "asset_keys": [asset.key for asset in plan.assets]} for plan in plans]
+    return [plan.to_row() for plan in plans]
+
+
+def _names(folder: Path, suffixes: set[str]) -> list[str]:
+    return sorted(p.name for p in folder.iterdir() if p.is_file() and p.suffix.lower() in suffixes) if folder.is_dir() else []
 
 
 def main() -> int:
@@ -26,7 +30,7 @@ def main() -> int:
             pass
     parser = argparse.ArgumentParser(description="Generate and optionally upload daily vertical Shorts")
     parser.add_argument("--project-root", type=Path, default=Path("."))
-    parser.add_argument("--count", type=int, default=5)
+    parser.add_argument("--count", type=int, default=DEFAULT_BATCH)
     parser.add_argument("--date", type=lambda value: date.fromisoformat(value), default=None)
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--engine", choices=["v4", "legacy"], default="v4", help="v4 = unique-per-Short engine (in progress); legacy = old template renderer")
@@ -51,20 +55,20 @@ def main() -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
     assets = scan_assets(root)
     asset_by_key = {asset.key: asset for asset in assets}
+    backgrounds = _names(root / "assets" / "backrounds", {".png", ".jpg", ".jpeg", ".webp"})
+    music = _names(root / "assets" / "back_musics", {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"})
     state = read_json(batch_path, {})
     plans: list[ShortPlan] = []
     if state.get("date") == run_date.isoformat() and state.get("plans"):
         try:
             for row in state["plans"]:
-                # Titles and descriptions are fixed channel-wide, so a batch saved before that
-                # change must not publish its stale metadata.
-                plans.append(ShortPlan(row["signature"], row["theme"], FIXED_TITLE, FIXED_DESCRIPTION, [asset_by_key[key] for key in row["asset_keys"]], int(row["style_index"])))
+                plans.append(ShortPlan.from_row(row, asset_by_key))
         except (KeyError, TypeError, ValueError):
             plans = []
     if plans and len(plans) < args.count:
         # A saved batch smaller than the requested count would otherwise cap the day forever.
         signatures = {plan.signature for plan in plans}
-        for extra in plan_batch(assets, plan_history, count=args.count, on_date=run_date, seed=args.seed):
+        for extra in plan_batch(assets, plan_history, count=args.count, on_date=run_date, seed=args.seed, backgrounds=backgrounds, music=music):
             if len(plans) >= args.count:
                 break
             if extra.signature not in signatures:
@@ -73,7 +77,7 @@ def main() -> int:
         state["plans"] = _serialize(plans)
         write_json(batch_path, state)
     if not plans:
-        plans = plan_batch(assets, plan_history, count=args.count, on_date=run_date, seed=args.seed)
+        plans = plan_batch(assets, plan_history, count=args.count, on_date=run_date, seed=args.seed, backgrounds=backgrounds, music=music)
         state = {
             "date": run_date.isoformat(),
             "plans": _serialize(plans),
@@ -101,9 +105,9 @@ def main() -> int:
             receipt = {"signature": plan.signature, "date": run_date.isoformat(), "title": plan.title, "file": str(output), "status": "rendered"}
             if args.upload:
                 from .youtube import upload
-                receipt["youtube_video_id"] = upload(output, plan.title, plan.description, args.privacy_status, thumbnail=thumbnail)
+                receipt["youtube_video_id"] = upload(output, plan.title, plan.description, args.privacy_status, thumbnail=thumbnail, tags=plan.tags)
                 receipt["status"] = "uploaded"
-                record(plan_history, {"signature": plan.signature, "date": run_date.isoformat(), "title": plan.title, "theme": plan.theme})
+                record(plan_history, {"signature": plan.signature, "date": run_date.isoformat(), "title": plan.title, "theme": plan.theme, "title_pattern": plan.title_pattern})
                 uploaded_signatures.add(plan.signature)
                 uploads_this_run += 1
             state.setdefault("status", {})[plan.signature] = {"status": receipt["status"], "youtube_video_id": receipt.get("youtube_video_id"), "file": str(output)}
