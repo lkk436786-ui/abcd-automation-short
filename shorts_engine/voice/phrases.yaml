@@ -1,0 +1,95 @@
+# Carrier phrases the channel owner records once. Ids are file names:
+#   assets/voices/phrases/<id>1.mp3, <id>2.mp3, <id>3.mp3   (one file per take)
+#   assets/voices/reactions/<id>1.mp3 ...
+# A phrase with no recording is skipped (never synthesised in another voice).
+phrases:
+  # prompts
+  what_is_this: {text: "What is this?", group: prompt}
+  can_you_say_it: {text: "Can you say it?", group: ask_repeat}
+  lets_say_together: {text: "Let's say it together!", group: ask_repeat}
+  look: {text: "Look!", group: attention}
+  louder: {text: "Louder!", group: encourage}
+  one_more_time: {text: "One more time!", group: encourage}
+  your_turn: {text: "Your turn!", group: ask_repeat}
+  what_do_you_see: {text: "What do you see?", group: prompt}
+  which_one: {text: "Which one is it?", group: prompt}
+  can_you_guess: {text: "Can you guess?", group: prompt}
+  # praise
+  great_job: {text: "Great job!", group: praise}
+  well_done: {text: "Well done!", group: praise}
+  yes_thats_right: {text: "Yes, that's right!", group: praise}
+  super: {text: "Super!", group: praise}
+  you_did_it: {text: "You did it!", group: praise}
+  try_again: {text: "Let's try again!", group: retry}
+  # connectors
+  says: {text: "says", group: connector}
+  is_for: {text: "is for", group: connector}
+  starts_with: {text: "starts with", group: connector}
+  this_is_a: {text: "This is a", group: connector}
+  how_many: {text: "How many can you count?", group: count_prompt}
+  lets_count: {text: "Let's count!", group: count_prompt}
+  which_is_different: {text: "Which one is different?", group: prompt}
+  what_colour: {text: "What colour is it?", group: prompt}
+  # numbers
+  one: {text: "One", group: number}
+  two: {text: "Two", group: number}
+  three: {text: "Three", group: number}
+  four: {text: "Four", group: number}
+  five: {text: "Five", group: number}
+  six: {text: "Six", group: number}
+  seven: {text: "Seven", group: number}
+  eight: {text: "Eight", group: number}
+  nine: {text: "Nine", group: number}
+  ten: {text: "Ten", group: number}
+  # call and response
+  say_it_loud: {text: "Say it loud!", group: encourage}
+  say_it_quiet: {text: "Now say it quietly.", group: encourage}
+  say_it_softly: {text: "Say it softly.", group: encourage}
+  say_it_again: {text: "Say it again!", group: encourage}
+  everybody: {text: "Everybody!", group: encourage}
+  shh_listen: {text: "Shh... listen.", group: attention}
+
+reactions:
+  giggle: {text: "(giggle)"}
+  wow: {text: "Wow!"}
+  ooh: {text: "Ooh!"}
+  yay: {text: "Yay!"}
+  woohoo: {text: "Woohoo!"}
+  gasp: {text: "(gasp)"}
+  hooray: {text: "Hooray!"}
+  aah: {text: "Aah!"}
+  hmm: {text: "Hmm?"}
+  oops: {text: "Oops!"}
+  uh_oh: {text: "Uh-oh!"}
+  yum: {text: "Mmm, yum!"}
+  whee: {text: "Whee!"}
+  ta_da: {text: "Ta-da!"}
+  clap: {text: "(clap clap clap)"}
+  cheer: {text: "(cheer)"}
+  yippee: {text: "Yippee!"}
+  aww: {text: "Aww!"}
+  boing: {text: "Boing!"}
+  shh: {text: "Shh!"}
+
+# Optional slot clips for letter formats (26 each): assets/voices/letters/names/<l>1.mp3, letters/sounds/<l>1.mp3
+
+# Beat recipes. Steps: phrase: [ids] (first available, random order) | word: teacher|student |
+# reaction: [ids] | letter_name | letter_sound | pause: [low, high] seconds | p: probability to include the step.
+recipes:
+  teach_word:
+    - [{phrase: [look, what_is_this], p: 0.7}, {word: teacher}, {pause: [0.3, 0.8]}, {phrase: [can_you_say_it, lets_say_together, your_turn]}, {pause: [0.4, 1.0]}, {word: student}, {pause: [0.2, 0.6]}]
+    - [{word: teacher}, {pause: [0.5, 1.2]}, {phrase: [say_it_again, one_more_time]}, {word: student}, {phrase: [great_job, well_done, super], p: 0.6}]
+    - [{phrase: [what_do_you_see, which_one]}, {pause: [0.6, 1.4]}, {word: teacher}, {word: student}, {reaction: [wow, ooh, yay], p: 0.5}]
+    - [{word: teacher}, {phrase: [is_for], p: 0.5}, {word: student}, {pause: [0.3, 0.7]}, {phrase: [yes_thats_right, you_did_it, great_job]}]
+  letter_sound:
+    - [{letter_name: true}, {phrase: [says]}, {letter_sound: true}, {pause: [0.4, 0.9]}, {letter_name: true}, {phrase: [is_for]}, {word: teacher}, {pause: [0.5, 1.0]}, {word: student}]
+    - [{letter_sound: true}, {pause: [0.4, 0.8]}, {phrase: [starts_with]}, {letter_name: true}, {word: teacher}, {phrase: [can_you_say_it, your_turn]}, {pause: [0.4, 1.0]}, {word: student}]
+  guess_reveal:
+    - [{phrase: [can_you_guess, what_is_this, which_one]}, {pause: [1.2, 2.2]}, {reaction: [ta_da, wow, hooray]}, {word: teacher}, {pause: [0.3, 0.7]}, {word: student}]
+    - [{phrase: [shh_listen, look]}, {pause: [1.0, 2.0]}, {word: teacher}, {reaction: [gasp, ooh, yay], p: 0.7}, {phrase: [say_it_loud, louder]}, {word: student}]
+  call_response:
+    - [{word: teacher}, {pause: [0.6, 1.2]}, {word: student}, {phrase: [louder, say_it_loud]}, {pause: [0.5, 1.0]}, {word: student}, {phrase: [everybody], p: 0.5}, {word: teacher}]
+    - [{phrase: [say_it_softly, say_it_quiet]}, {word: teacher}, {pause: [0.6, 1.2]}, {word: student}, {phrase: [say_it_loud]}, {word: teacher}, {pause: [0.5, 1.0]}, {word: student}]
+  praise:
+    - [{phrase: [great_job, well_done, super, you_did_it, yes_thats_right]}, {reaction: [yay, woohoo, hooray, cheer, clap], p: 0.6}]
+    - [{reaction: [wow, yippee, ta_da]}, {phrase: [great_job, super, well_done]}]

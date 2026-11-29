@@ -23,6 +23,8 @@ class Asset:
     image: Path
     teacher_voice: Path | None
     student_voice: Path | None
+    teacher_takes: tuple[Path, ...] = ()
+    student_takes: tuple[Path, ...] = ()
 
 
 def _files_by_key(folder: Path) -> dict[str, Path]:
@@ -32,6 +34,17 @@ def _files_by_key(folder: Path) -> dict[str, Path]:
     for path in folder.iterdir():
         if path.is_file() and path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".wav", ".mp3", ".m4a"}:
             result.setdefault(normalize_name(path.stem), path)
+    return result
+
+
+def takes_by_key(folder: Path) -> dict[str, list[Path]]:
+    """Every recorded take per word (apple1.mp3, apple2.mp3, ...), sorted by file name."""
+    if not folder.exists():
+        return {}
+    result: dict[str, list[Path]] = {}
+    for path in sorted(folder.iterdir()):
+        if path.is_file() and path.suffix.lower() in {".wav", ".mp3", ".m4a"}:
+            result.setdefault(normalize_name(path.stem), []).append(path)
     return result
 
 
@@ -57,9 +70,12 @@ def scan_assets(project_root: Path) -> list[Asset]:
         letter = letter_dir.name.lower()
         teachers = _files_by_key(_letter_folder(teacher_root, letter))
         students = _files_by_key(_letter_folder(student_root, letter))
+        teacher_takes = takes_by_key(_letter_folder(teacher_root, letter))
+        student_takes = takes_by_key(_letter_folder(student_root, letter))
         for image in sorted(letter_dir.iterdir()):
             if not image.is_file() or image.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
                 continue
             key = normalize_name(image.stem)
-            assets.append(Asset(letter, key, display_name(image.stem), image, teachers.get(key), students.get(key)))
+            assets.append(Asset(letter, key, display_name(image.stem), image, teachers.get(key), students.get(key),
+                                 tuple(teacher_takes.get(key, ())), tuple(student_takes.get(key, ()))))
     return assets
