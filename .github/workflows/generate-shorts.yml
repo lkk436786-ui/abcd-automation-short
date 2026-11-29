@@ -36,6 +36,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-short.txt
 
       - name: Select one random daily window and resume pending batches
         id: gate
@@ -61,11 +63,17 @@ jobs:
 
       - name: Install FFmpeg and fonts
         if: steps.gate.outputs.run == 'true'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu libegl1 libgl1-mesa-dri libglx-mesa0 mesa-utils
 
       - name: Install Python packages
         if: steps.gate.outputs.run == 'true'
         run: python -m pip install --upgrade pip && python -m pip install -r requirements-short.txt pytest
+
+      - name: Check headless OpenGL (Mesa software rendering)
+        if: steps.gate.outputs.run == 'true'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: python tools/check_gl.py
 
       - name: Test isolated Shorts engine
         if: steps.gate.outputs.run == 'true'

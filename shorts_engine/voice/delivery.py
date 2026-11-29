@@ -71,7 +71,8 @@ def build_filter(d: Delivery, rubberband: bool | None = None) -> str:
         shift = f"rubberband=tempo={d.tempo:.4f}:pitch={ratio:.5f}"
     else:
         shift = f"asetrate={SR * ratio:.1f},aresample={SR},atempo={d.tempo / ratio:.5f}"
-    chain = ["aformat=channel_layouts=mono", f"aresample={SR}", shift, f"bass=g={d.bass_db:.2f}:f=200", f"treble=g={d.treble_db:.2f}:f=4000"]
+    trim = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05"
+    chain = ["aformat=channel_layouts=mono", f"aresample={SR}", trim, "areverse", trim, "areverse", shift, f"bass=g={d.bass_db:.2f}:f=200", f"treble=g={d.treble_db:.2f}:f=4000"]
     if d.room == "echo":
         chain.append(f"aecho=0.8:0.9:{d.echo_delay}:{d.echo_decay:.2f}")
     elif d.room == "room":
