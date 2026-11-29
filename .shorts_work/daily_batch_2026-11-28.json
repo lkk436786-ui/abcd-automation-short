@@ -87,6 +87,11 @@
       "status": "uploaded",
       "youtube_video_id": "suSAei63gF8",
       "file": "/home/runner/work/abcd-automation-short/abcd-automation-short/shorts_outputs/2026-11-28/short-04.mp4"
+    },
+    "animals|giraffe,cat,horse,dolphin|style-2": {
+      "status": "uploaded",
+      "youtube_video_id": "cVeeOdiLHI8",
+      "file": "/home/runner/work/abcd-automation-short/abcd-automation-short/shorts_outputs/2026-11-28/short-05.mp4"
     }
   }
 }
