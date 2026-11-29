@@ -47,13 +47,14 @@ TITLE_PATTERNS: dict[str, list[str]] = {
 }
 EMOJIS = ["⭐", "🌈", "🎈", "🎵", "✨", "🧸", "🎉"]
 
-DESC_LEARN = [
-    "Today your little learner will meet {words}.",
-    "Learn the words {words} with clear pictures and a friendly voice.",
-    "In this Short: {words}. Watch, listen and say each word out loud!",
-    "We practise the letters {letters} and the words {words}.",
-    "Look, listen and repeat: {words}.",
-    "A quick lesson on {words} for curious kids.",
+LEARN_OPENERS = [
+    "Today your little learner will meet", "Learn the words", "In this Short:", "Look, listen and repeat:", "A quick lesson on",
+    "Let's explore", "Time to discover", "Come and meet", "Little learners, say hello to", "Here is a fun look at",
+    "Say hi to", "Get ready to learn",
+]
+LEARN_CLOSERS = [
+    "", "", " with clear pictures and a friendly voice.", " in under a minute.", " one step at a time.", " together.",
+    " and say each one out loud!", " with bouncy music.", " the playful way.",
 ]
 DESC_QUESTION = [
     "Which one was your favourite? Tell us in the comments!",
@@ -62,20 +63,36 @@ DESC_QUESTION = [
     "Which word was the hardest to say? Let us know!",
     "Can your family guess the next word? Comment your guess!",
     "Do you know another word that starts with {L1}? Write it below!",
+    "Did you shout the answer before the countdown ended? Tell us!",
+    "How many of the words could you say today? Comment your score!",
+    "What should we teach next? Leave an idea below.",
+    "Who is watching with you today? Say hello in the comments!",
+    "Can you find {w2} somewhere in your home? Tell us where!",
+    "Which picture made you smile? Comment below!",
+    "Did {w3} surprise you? Share it in the comments!",
+    "What sound does {w1} start with? Type it below!",
 ]
 DESC_WORDS = [
     "Words in this video: {words_all}.",
     "You will hear: {words_all}.",
     "Today's words: {words_all}.",
     "Say these with us: {words_all}.",
+    "Spot them all: {words_all}.",
+    "On screen today: {words_all}.",
+    "Our word list: {words_all}.",
+    "Watch out for {words_all}.",
 ]
-DESC_TRY = [
-    "Try this at home: point to each picture and say the word together.",
-    "Try this at home: find something in your house that starts with {L1}.",
-    "Try this at home: clap once for each sound in {w1}.",
-    "Try this at home: pause the video and let your child answer first.",
-    "Try this at home: draw {w1} and say its name.",
-    "Try this at home: whisper the word, then say it loud!",
+TRY_STEMS = ["Try this at home:", "Play along:", "Parents, you can:", "Extra practice:", "Make it a game:", "After watching:"]
+TRY_ACTIVITIES = [
+    "point to each picture and say the word together.", "find something in your house that starts with {L1}.",
+    "clap once for each sound in {w1}.", "pause the video and let your child answer first.", "draw {w1} and say its name.",
+    "whisper the word, then say it loud!", "hop like {w1} while you say it.", "line up toys and name them one by one.",
+    "say {w2} in a funny voice.", "listen for the first sound in every word.",
+]
+EXTRA_LINES = [
+    "Pause, listen, then say it back!", "Short, bright and made for little ears.", "Perfect for a quick learning break.",
+    "New words every day, one Short at a time.", "Wave to the screen when you hear your favourite word!", "Great for toddlers and preschoolers.",
+    "Keep practising: little voices get louder every day!", "Learning is better with a smile.",
 ]
 HASHTAGS = [
     "#KidsLearning", "#Phonics", "#ABC", "#AlphabetSong", "#Toddlers", "#Preschool", "#LearnEnglish", "#EarlyLearning",
@@ -155,11 +172,14 @@ def generate_metadata(ctx: MetaContext, rng: random.Random, avoid_titles: set[st
             break
     if not title:
         raise ValueError("no unused title pattern for this context")
-    lines = [rng.choice(DESC_LEARN).format(**vals), rng.choice(DESC_QUESTION).format(**vals), rng.choice(DESC_WORDS).format(**vals)]
-    if rng.random() < 0.8:
-        lines.append(rng.choice(DESC_TRY).format(**vals))
+    learn = f"{rng.choice(LEARN_OPENERS)} {vals['words']}{rng.choice(LEARN_CLOSERS) or '.'}"
+    lines = [learn, rng.choice(DESC_QUESTION).format(**vals)]
+    if rng.random() < 0.65:
+        lines.append(rng.choice(DESC_WORDS).format(**vals))
+    if rng.random() < 0.7:
+        lines.append(f"{rng.choice(TRY_STEMS)} {rng.choice(TRY_ACTIVITIES).format(**vals)}")
     if rng.random() < 0.3:
-        lines.insert(1, "Pause, listen, then say it back!")
+        lines.insert(rng.randint(1, len(lines)), rng.choice(EXTRA_LINES))
     hashtags = ["#Shorts"]
     if ctx.theme in THEME_HASHTAG and rng.random() < 0.7:
         hashtags.append(THEME_HASHTAG[ctx.theme])

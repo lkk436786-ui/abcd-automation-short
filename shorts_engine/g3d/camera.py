@@ -28,10 +28,12 @@ class CameraGenome:
     target_y: float
 
 
-def sample_camera(seed: int) -> CameraGenome:
+def sample_camera(seed: int, style: str | None = None) -> CameraGenome:
+    """``style`` lets the daily planner pick an unused style; every other value stays sampled."""
     s = Sampler(seed)
+    sampled = str(s.get(P("cam_style", choices=STYLES)))
     return CameraGenome(
-        style=str(s.get(P("cam_style", choices=STYLES))),
+        style=style or sampled,
         distance=float(s.get(P("cam_dist", 5.6, 7.4))), height=float(s.get(P("cam_height", 1.2, 2.2))),
         fov=float(s.get(P("cam_fov", 34.0, 46.0))), orbit_amp=float(s.get(P("cam_orbit", 0.05, 0.28))),
         orbit_speed=float(s.get(P("cam_orbit_speed", 0.15, 0.5))), tilt_amp=float(s.get(P("cam_tilt", 0.0, 0.2))),

@@ -15,3 +15,7 @@
 - S5: until you record the carrier phrases, the participation beat is carried by on-screen text, a 3-2-1 countdown and ticking sounds; spoken prompts appear automatically as phrases are recorded.
 - S5: transition styles implemented: bounce_out, iris, wipe_h, wipe_diag, wipe_circle, confetti. "Zoom through object" and "page curl" from the brief are not built.
 - S5: a scene's actors are cut off at the scene break so nothing lingers into the next scene (tested).
+- S6: look distance = vector distance + 1.5 x (1 - object overlap). My first version had the overlap sign reversed (identical objects looked farther apart); a test caught it, thresholds were recalibrated (look 3.5, music 2.6, text 30%).
+- S6: the daily planner picks intro look, camera style, palette family, tempo band and key from values the day has not used, instead of drawing blindly and rejecting. Blind rejection skipped about a third of slots.
+- S6: the text-overlap gate is the one that rejects most plans (1,460 of about 2,000 rejection reasons), because descriptions are built from template lines. More title and description lines would lower the skip rate (5.6%).
+- S6: frame hashes and the pitch summary are added after rendering; wiring them into the render step is part of S7.

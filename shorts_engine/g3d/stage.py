@@ -46,9 +46,12 @@ class StageGenome:
     palette_family: int = 0
 
 
-def sample_stage(seed: int) -> StageGenome:
+def sample_stage(seed: int, family: int | None = None) -> StageGenome:
+    """``family`` (0-5) restricts the base hue to one sixth of the colour wheel, so a day's Shorts can differ in palette."""
     s = Sampler(seed)
     hue = float(s.get(P("stage_hue", 0.0, 1.0)))
+    if family is not None:
+        hue = (family + min(hue, 0.999)) / 6.0
     scheme = str(s.get(P("stage_scheme", choices=SCHEMES)))
     offsets = {"analogous": [0.0, 0.08, -0.08], "complementary": [0.0, 0.5, 0.5], "triadic": [0.0, 0.33, 0.66], "split": [0.0, 0.42, 0.58]}[scheme]
     sat = float(s.get(P("stage_sat", 0.35, 0.7)))

@@ -303,13 +303,14 @@ def pick_formats(count: int, rng: random.Random, previous: str | None = None) ->
     return chosen
 
 
-def build_timeline(format_id: str, seed: int, assets: list[Asset], library, durations, target: float | None = None) -> Timeline:
+def build_timeline(format_id: str, seed: int, assets: list[Asset], library, durations, target: float | None = None, intro_style: str | None = None) -> Timeline:
     """Author one Short's timeline: format, layout, transition style, intro style and length all sampled from ``seed``."""
     rng = random.Random(seed)
     fn, layouts, _ = FORMATS[format_id]
     layout = rng.choice(layouts)
     target = target if target is not None else rng.uniform(18.0, 50.0)
     transition, intro = rng.choice(TRANSITIONS), rng.choice(INTRO_STYLES)
+    intro = intro_style or intro
     start = rng.uniform(1.2, 1.7)  # the ABC intro occupies the opening
     for _ in range(4):
         b = Builder(format_id, layout, transition, intro, seed, assets, library, durations, target)

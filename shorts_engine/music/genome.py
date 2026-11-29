@@ -133,14 +133,21 @@ def distance(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.linalg.norm(a.astype(np.float64) - b.astype(np.float64)))
 
 
-def pick_genome(history: list[np.ndarray], seed: int, tries: int = 48) -> MusicGenome:
+def pick_genome(history: list[np.ndarray], seed: int, tries: int = 48, accept=None) -> MusicGenome:
     """Maximin selection: of ``tries`` candidates, keep the one farthest from its nearest past track."""
     best, best_score = None, -1.0
     for i in range(tries):
         candidate = sample_genome(seed * 1000 + i)
+        if accept is not None and not accept(candidate):
+            continue
         vec = genome_vector(candidate)
         score = min((distance(vec, h) for h in history), default=float("inf"))
         if score > best_score:
             best, best_score = candidate, score
-    assert best is not None
+    if best is None:   # no candidate satisfied the constraint: take the first one that does, searching further
+        for i in range(tries, tries * 20):
+            candidate = sample_genome(seed * 1000 + i)
+            if accept(candidate):
+                return candidate
+        raise RuntimeError("no music genome satisfies the constraint")
     return best
