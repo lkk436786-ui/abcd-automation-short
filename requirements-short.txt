@@ -6,3 +6,4 @@ google-auth-oauthlib>=1.2
 python-dotenv>=1.0
 truststore>=0.10; platform_system == "Windows"
 
+numpy>=1.26
