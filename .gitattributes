@@ -4,4 +4,5 @@ assets/**/*.jpeg filter=lfs diff=lfs merge=lfs -text
 assets/**/*.mp3 filter=lfs diff=lfs merge=lfs -text
 assets/**/*.wav filter=lfs diff=lfs merge=lfs -text
 assets/**/*.m4a filter=lfs diff=lfs merge=lfs -text
+downloaded_videos/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
 
